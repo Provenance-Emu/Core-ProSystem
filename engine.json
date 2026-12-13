@@ -1,0 +1,97 @@
+{
+  "module": "libprosystem",
+  "compiler": "clang",
+  "engine": "ProSystem",
+  "license": "ProSystem/COPYING",
+  "sources": [
+    "ProSystem/core/Archive.cpp",
+    "ProSystem/core/Bios.cpp",
+    "ProSystem/core/Cartridge.cpp",
+    "ProSystem/core/Common.cpp",
+    "ProSystem/core/Database.cpp",
+    "ProSystem/core/Hash.cpp",
+    "ProSystem/core/Logger.cpp",
+    "ProSystem/core/Maria.cpp",
+    "ProSystem/core/Memory.cpp",
+    "ProSystem/core/Palette.cpp",
+    "ProSystem/core/Pokey.cpp",
+    "ProSystem/core/ProSystem.cpp",
+    "ProSystem/core/Region.cpp",
+    "ProSystem/core/Riot.cpp",
+    "ProSystem/core/Sally.cpp",
+    "ProSystem/core/Sound.cpp",
+    "ProSystem/core/Tia.cpp",
+    "ProSystem/core/Timer.cpp",
+    "ProSystem/core/lib/Unzip.c",
+    "ProSystem/core/lib/Zip.c"
+  ],
+  "flags": [
+    "-DNDEBUG",
+    "-fvisibility=default"
+  ],
+  "c_flags": [
+    "-std=gnu11"
+  ],
+  "cxx_flags": [
+    "-std=gnu++17"
+  ],
+  "includes": [
+    "ProSystem/core",
+    "ProSystem/core/lib"
+  ],
+  "headers": {
+    "ProSystem/core/Archive.h": "libprosystem/Archive.h",
+    "ProSystem/core/Bios.h": "libprosystem/Bios.h",
+    "ProSystem/core/Cartridge.h": "libprosystem/Cartridge.h",
+    "ProSystem/core/Common.h": "libprosystem/Common.h",
+    "ProSystem/core/Database.h": "libprosystem/Database.h",
+    "ProSystem/core/Equates.h": "libprosystem/Equates.h",
+    "ProSystem/core/Hash.h": "libprosystem/Hash.h",
+    "ProSystem/core/Logger.h": "libprosystem/Logger.h",
+    "ProSystem/core/Maria.h": "libprosystem/Maria.h",
+    "ProSystem/core/Memory.h": "libprosystem/Memory.h",
+    "ProSystem/core/Pair.h": "libprosystem/Pair.h",
+    "ProSystem/core/Palette.h": "libprosystem/Palette.h",
+    "ProSystem/core/Pokey.h": "libprosystem/Pokey.h",
+    "ProSystem/core/ProSystem.h": "libprosystem/ProSystem.h",
+    "ProSystem/core/Rect.h": "libprosystem/Rect.h",
+    "ProSystem/core/Region.h": "libprosystem/Region.h",
+    "ProSystem/core/Riot.h": "libprosystem/Riot.h",
+    "ProSystem/core/Sally.h": "libprosystem/Sally.h",
+    "ProSystem/core/Sound.h": "libprosystem/Sound.h",
+    "ProSystem/core/Tia.h": "libprosystem/Tia.h",
+    "ProSystem/core/Timer.h": "libprosystem/Timer.h",
+    "ProSystem/core/lib/Crypt.h": "libprosystem/lib/Crypt.h",
+    "ProSystem/core/lib/HtmlHelp.h": "libprosystem/lib/HtmlHelp.h",
+    "ProSystem/core/lib/Ioapi.h": "libprosystem/lib/Ioapi.h",
+    "ProSystem/core/lib/Zconf.h": "libprosystem/lib/Zconf.h",
+    "ProSystem/core/lib/Zip.h": "libprosystem/lib/Zip.h",
+    "ProSystem/core/lib/Zlib.h": "libprosystem/lib/Zlib.h",
+    "ProSystem/core/lib/miniunz.h": "libprosystem/lib/miniunz.h",
+    "ProSystem/core/lib/unzip.h": "libprosystem/lib/unzip.h"
+  },
+  "module_requires": [
+    "cplusplus"
+  ],
+  "module_headers": [
+    "libprosystem/Archive.h",
+    "libprosystem/Bios.h",
+    "libprosystem/Cartridge.h",
+    "libprosystem/Database.h",
+    "libprosystem/Maria.h",
+    "libprosystem/Memory.h",
+    "libprosystem/Palette.h",
+    "libprosystem/Pokey.h",
+    "libprosystem/ProSystem.h",
+    "libprosystem/Sound.h",
+    "libprosystem/Tia.h"
+  ],
+  "smoke": "smoke/main.mm",
+  "smoke_flags": [
+    "-std=gnu++17"
+  ],
+  "link": [
+    "c++",
+    "z"
+  ]
+}
