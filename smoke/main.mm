@@ -1,0 +1,123 @@
+// Boots a generated Atari 7800 cartridge, the way Provenance's bridge drives the
+// engine: load, reset, run frames, read the surface and sound, save and restore.
+#include <libprosystem/ProSystem.h>
+#include <libprosystem/Cartridge.h>
+#include <libprosystem/Maria.h>
+#include <libprosystem/Palette.h>
+#include <libprosystem/Sound.h>
+
+#include <algorithm>
+#include <climits>
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+#include <unistd.h>
+#include <vector>
+
+static void fail(int code, const char *message) {
+    fprintf(stderr, "smoke: %s\n", message);
+    exit(code);
+}
+
+static const byte background = 0x94;  // a blue in the NTSC palette
+static const uint save_size = 16453;  // a plain cartridge's state, as the bridge expects
+
+// 16 KB, no header, mapped at $C000. It turns MARIA's DMA off, so every visible
+// line shows the background colour, starts a pure tone on TIA channel 0, then
+// counts in RAM forever.
+static std::vector<byte> cartridge() {
+    static const byte program[] = {
+        0x78, 0xD8,              // sei, cld
+        0xA9, 0x60, 0x85, 0x3C,  // CTRL = $60: DMA off
+        0xA9, background, 0x85, 0x20,  // BACKGRND
+        0xA9, 0x04, 0x85, 0x15,  // AUDC0 = pure tone
+        0xA9, 0x10, 0x85, 0x17,  // AUDF0
+        0xA9, 0x0F, 0x85, 0x19,  // AUDV0 = loudest
+        // $C016: count loop passes in zero-page RAM, so the machine state moves on
+        0xE6, 0x40,              // inc $40
+        0xD0, 0x02,              // bne +2
+        0xE6, 0x41,              // inc $41
+        0x4C, 0x16, 0xC0,        // jmp $C016
+    };
+    static_assert(sizeof(program) == 0x16 + 9, "the jump must target the loop");
+    std::vector<byte> rom(0x4000, 0xEA);
+    std::copy(program, program + sizeof(program), rom.begin());
+    for (int vector = 0x3FFA; vector < 0x4000; vector += 2) {  // NMI, RESET, IRQ -> $C000
+        rom[vector] = 0x00;
+        rom[vector + 1] = 0xC0;
+    }
+    return rom;
+}
+
+// The visible lines of some frames. The surface is filled with a value the
+// cartridge never draws first, so a frame that draws nothing can't pass by
+// leaving the previous frame in place.
+static std::vector<byte> run_frames(int count) {
+    static const byte sentinel = 0x5A;
+    const byte input[17] = {};
+    const uint width = maria_visibleArea.GetLength();
+    const byte *start = maria_surface + (maria_visibleArea.top - maria_displayArea.top) * width;
+    const byte *end = start + (maria_visibleArea.bottom - maria_visibleArea.top + 1) * width;
+    std::vector<byte> output;
+    for (int i = 0; i < count; i++) {
+        std::fill(maria_surface, maria_surface + MARIA_SURFACE_SIZE, sentinel);
+        prosystem_ExecuteFrame(input);
+        if (std::count(start, end, sentinel)) fail(8, "a frame left visible pixels undrawn");
+        output.insert(output.end(), start, end);
+    }
+    return output;
+}
+
+int main() {
+    char path[] = "/tmp/prosystem-smoke-XXXXXX";
+    const int fd = mkstemp(path);
+    if (fd < 0) fail(1, "mkstemp failed");
+    const std::vector<byte> rom = cartridge();
+    if (write(fd, rom.data(), rom.size()) != (ssize_t)rom.size() || close(fd)) fail(2, "writing the cartridge failed");
+
+    const bool loaded = cartridge_Load(path);
+    unlink(path);
+    if (!loaded) fail(3, "cartridge_Load failed");
+    sound_SetSampleRate(48000);
+    prosystem_Reset();
+    if (!prosystem_active) fail(4, "prosystem_Reset left the system inactive");
+
+    run_frames(20);  // let the power-on state settle
+    byte sound[8192];
+    int lowest = INT_MAX, highest = INT_MIN;
+    for (int i = 0; i < 10; i++) {
+        run_frames(1);
+        const uint length = sound_Store(sound);
+        if (length == 0 || length > sizeof(sound)) fail(5, "no audio samples");
+        for (uint s = 0; s < length; s++) {
+            lowest = std::min<int>(lowest, sound[s]);
+            highest = std::max<int>(highest, sound[s]);
+        }
+    }
+    if (highest - lowest < 32) fail(6, "the TIA tone is silent");
+
+    const std::vector<byte> frame = run_frames(1);
+    if (std::any_of(frame.begin(), frame.end(), [](byte pixel) { return pixel != background; }))
+        fail(7, "the visible frame is not the background colour");
+    const int red = palette_data[background * 3], green = palette_data[background * 3 + 1],
+              blue = palette_data[background * 3 + 2];
+    if (!(blue > red && blue > green)) fail(9, "the background colour is not blue");
+
+    // A loaded state must restore the machine and replay the same frames. The
+    // machine states after the replay aren't compared: a state doesn't keep the
+    // CPU's leftover cycles, so the replay can end its last frame an instruction
+    // away from the original.
+    std::vector<byte> before(save_size), first(save_size);
+    if (!prosystem_Save_buffer(before.data())) fail(10, "prosystem_Save_buffer failed");
+    const std::vector<byte> played = run_frames(5);
+    if (!prosystem_Save_buffer(first.data())) fail(10, "prosystem_Save_buffer failed");
+    if (first == before) fail(11, "emulation did not change the machine");
+    if (!prosystem_Load_buffer(before.data())) fail(12, "prosystem_Load_buffer failed");
+    std::vector<byte> restored(save_size);
+    if (!prosystem_Save_buffer(restored.data())) fail(10, "prosystem_Save_buffer failed");
+    if (restored != before) fail(14, "a loaded state did not restore the machine");
+    if (run_frames(5) != played) fail(13, "a loaded state drew different frames");
+
+    puts("smoke: ok");
+    return 0;
+}
