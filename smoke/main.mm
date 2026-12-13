@@ -103,15 +103,19 @@ int main() {
               blue = palette_data[background * 3 + 2];
     if (!(blue > red && blue > green)) fail(9, "the background colour is not blue");
 
-    // A loaded state must replay the same frames. The machine states afterwards
-    // aren't compared: a state doesn't keep the CPU's leftover cycles, so the
-    // replay can end its last frame an instruction away from the original.
+    // A loaded state must restore the machine and replay the same frames. The
+    // machine states after the replay aren't compared: a state doesn't keep the
+    // CPU's leftover cycles, so the replay can end its last frame an instruction
+    // away from the original.
     std::vector<byte> before(save_size), first(save_size);
     if (!prosystem_Save_buffer(before.data())) fail(10, "prosystem_Save_buffer failed");
     const std::vector<byte> played = run_frames(5);
     if (!prosystem_Save_buffer(first.data())) fail(10, "prosystem_Save_buffer failed");
     if (first == before) fail(11, "emulation did not change the machine");
     if (!prosystem_Load_buffer(before.data())) fail(12, "prosystem_Load_buffer failed");
+    std::vector<byte> restored(save_size);
+    if (!prosystem_Save_buffer(restored.data())) fail(10, "prosystem_Save_buffer failed");
+    if (restored != before) fail(14, "a loaded state did not restore the machine");
     if (run_frames(5) != played) fail(13, "a loaded state drew different frames");
 
     puts("smoke: ok");

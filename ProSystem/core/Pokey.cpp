@@ -40,7 +40,7 @@
 // ----------------------------------------------------------------------------
 #include <stdlib.h>
 #include "Pokey.h"
-#include "Prosystem.h"
+#include "ProSystem.h"
 #define POKEY_NOTPOLY5 0x80
 #define POKEY_POLY4 0x40
 #define POKEY_PURE 0x20
