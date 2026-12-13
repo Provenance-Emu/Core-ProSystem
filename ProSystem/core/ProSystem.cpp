@@ -25,6 +25,7 @@
 #include "ProSystem.h"
 #define PRO_SYSTEM_STATE_HEADER "PRO-SYSTEM STATE"
 #define PRO_SYSTEM_SOURCE "ProSystem.cpp"
+#define PRO_SYSTEM_STATE_VERSION 1
 
 bool prosystem_active = false;
 bool prosystem_paused = false;
@@ -230,7 +231,7 @@ bool prosystem_Save(std::string filename, bool compress) {
   }
   size += 16;
   
-  loc_buffer[size++] = 1;
+  loc_buffer[size++] = PRO_SYSTEM_STATE_VERSION;
   for(index = 0; index < 4; index++) {
     loc_buffer[size + index] = 0;
   }
@@ -312,7 +313,7 @@ bool prosystem_Save_buffer(byte *buffer)
     }
     size += 16;
 
-    buffer[size++] = 1;
+    buffer[size++] = PRO_SYSTEM_STATE_VERSION;
     for(index = 0; index < 4; index++) {
         buffer[size + index] = 0;
     }
@@ -358,6 +359,93 @@ bool prosystem_Save_buffer(byte *buffer)
 }
 
 // ----------------------------------------------------------------------------
+// LoadState
+// Checks the whole state before changing anything, so a rejected state leaves
+// the running game as it was.
+// ----------------------------------------------------------------------------
+static bool prosystem_LoadState(const byte* buffer, uint size, bool reset) {
+  const uint BASE_SIZE = 16445;
+  const uint RIOT_SIZE = 8;
+  const bool superRAM = (cartridge_type == CARTRIDGE_TYPE_SUPERCART_RAM);
+  const uint ramSize = superRAM? 32768: 16384;
+  if(size != BASE_SIZE + (ramSize - 16384) && size != BASE_SIZE + (ramSize - 16384) + RIOT_SIZE) {
+    logger_LogError("Save state has an invalid size for this cartridge.", PRO_SYSTEM_SOURCE);
+    return false;
+  }
+  const bool hasRiot = (size == BASE_SIZE + (ramSize - 16384) + RIOT_SIZE);
+
+  uint offset = 0;
+  uint index;
+  for(index = 0; index < 16; index++) {
+    if(buffer[offset + index] != PRO_SYSTEM_STATE_HEADER[index]) {
+      logger_LogError("File is not a valid ProSystem save state.", PRO_SYSTEM_SOURCE);
+      return false;
+    }
+  }
+  offset += 16;
+
+  byte version = buffer[offset++];
+  if(version != PRO_SYSTEM_STATE_VERSION) {
+    logger_LogError("Save state version " + std::to_string(version) + " is not supported.", PRO_SYSTEM_SOURCE);
+    return false;
+  }
+  offset += 4; // date, unused
+
+  char digest[33] = {0};
+  for(index = 0; index < 32; index++) {
+    digest[index] = buffer[offset + index];
+  }
+  offset += 32;
+  if(cartridge_digest != std::string(digest)) {
+    logger_LogError("Load state digest [" + std::string(digest) + "] does not match loaded cartridge digest [" + cartridge_digest + "].", PRO_SYSTEM_SOURCE);
+    return false;
+  }
+
+  const uint cpuOffset = offset;
+  const uint riotOffset = cpuOffset + 8 + ramSize;
+  if(hasRiot) {
+    bool timing = buffer[riotOffset + 2] != 0;
+    word clocks = (buffer[riotOffset + 6] << 8) | buffer[riotOffset + 7];
+    if(timing && clocks != 1 && clocks != 8 && clocks != 64 && clocks != 1024) {
+      logger_LogError("Save state has an invalid RIOT timer.", PRO_SYSTEM_SOURCE);
+      return false;
+    }
+  }
+
+  if(reset) {
+    prosystem_Reset( );
+  }
+
+  sally_a = buffer[offset++];
+  sally_x = buffer[offset++];
+  sally_y = buffer[offset++];
+  sally_p = buffer[offset++];
+  sally_s = buffer[offset++];
+  sally_pc.b.l = buffer[offset++];
+  sally_pc.b.h = buffer[offset++];
+
+  cartridge_StoreBank(buffer[offset++]);
+
+  for(index = 0; index < ramSize; index++) {
+    memory_ram[index] = buffer[offset + index];
+  }
+  offset += ramSize;
+
+  if(hasRiot) {
+    riot_dra = buffer[offset++];
+    riot_drb = buffer[offset++];
+    riot_timing = buffer[offset++] != 0;
+    riot_timer = ( buffer[offset++] << 8 );
+    riot_timer |= buffer[offset++];
+    riot_intervals = buffer[offset++];
+    riot_clocks = ( buffer[offset++] << 8 );
+    riot_clocks |= buffer[offset++];
+  }
+
+  return true;
+}
+
+// ----------------------------------------------------------------------------
 // Load
 // ----------------------------------------------------------------------------
 bool prosystem_Load(const std::string filename) {
@@ -384,13 +472,14 @@ bool prosystem_Load(const std::string filename) {
       return false;
     }
   
-    size = ftell(file);
-    if(fseek(file, 0L, SEEK_SET)) {
+    long length = ftell(file);
+    if(length < 0 || fseek(file, 0L, SEEK_SET)) {
       fclose(file);
       logger_LogError("Failed to find the size of the file.", PRO_SYSTEM_SOURCE);
       return false;
     }
 
+    size = (uint)length;
     if( size != 16445 && 
         size != 32829 && 
         size != 16453 && 
@@ -400,160 +489,31 @@ bool prosystem_Load(const std::string filename) {
       return false;
     }
   
-    if(fread(loc_buffer, 1, size, file) != size && ferror(file)) {
+    if(fread(loc_buffer, 1, size, file) != size) {
       fclose(file);
       logger_LogError("Failed to read the file data.", PRO_SYSTEM_SOURCE);
       return false;
     }
     fclose(file);
   }  
-  else if(size == 16445 || size == 32829) {
-    archive_Uncompress(filename, loc_buffer, size);
+  else if(size == 16445 || size == 32829 || size == 16453 || size == 32837) {
+    if(!archive_Uncompress(filename, loc_buffer, size)) {
+      logger_LogError("Failed to uncompress the save state.", PRO_SYSTEM_SOURCE);
+      return false;
+    }
   }
   else {
     logger_LogError("Save state file has an invalid size.", PRO_SYSTEM_SOURCE);
     return false;
   }
 
-  uint offset = 0;
-  uint index;
-  for(index = 0; index < 16; index++) {
-    if(loc_buffer[offset + index] != PRO_SYSTEM_STATE_HEADER[index]) {
-      logger_LogError("File is not a valid ProSystem save state.", PRO_SYSTEM_SOURCE);
-      return false;
-    }
-  }
-  offset += 16;
-  byte version = loc_buffer[offset++];
-  
-  uint date = 0;
-  for(index = 0; index < 4; index++) {
-  }
-  offset += 4;
-  
-  prosystem_Reset( );
-  
-  char digest[33] = {0};
-  for(index = 0; index < 32; index++) {
-    digest[index] = loc_buffer[offset + index];
-  }
-  offset += 32;
-  if(cartridge_digest != std::string(digest)) {
-    logger_LogError("Load state digest [" + std::string(digest) + "] does not match loaded cartridge digest [" + cartridge_digest + "].", PRO_SYSTEM_SOURCE);
-    return false;
-  }
-  
-  sally_a = loc_buffer[offset++];
-  sally_x = loc_buffer[offset++];
-  sally_y = loc_buffer[offset++];
-  sally_p = loc_buffer[offset++];
-  sally_s = loc_buffer[offset++];
-  sally_pc.b.l = loc_buffer[offset++];
-  sally_pc.b.h = loc_buffer[offset++];
-  
-  cartridge_StoreBank(loc_buffer[offset++]);
-
-  for(index = 0; index < 16384; index++) {
-    memory_ram[index] = loc_buffer[offset + index];
-  }
-  offset += 16384;
-
-  if(cartridge_type == CARTRIDGE_TYPE_SUPERCART_RAM) {
-    if(size != 32829 && size != 32837) {
-      logger_LogError("Save state file has an invalid size.", PRO_SYSTEM_SOURCE);
-      return false;
-    }
-    for(index = 0; index < 16384; index++) {
-      memory_ram[16384 + index] = loc_buffer[offset + index];
-    }
-    offset += 16384; 
-  }  
-
-  if( size == 16453 || size == 32837 )
-  {
-      // RIOT state
-      riot_dra = loc_buffer[offset++];
-      riot_drb = loc_buffer[offset++];
-      riot_timing = loc_buffer[offset++];
-      riot_timer = ( loc_buffer[offset++] << 8 );
-      riot_timer |= loc_buffer[offset++];
-      riot_intervals = loc_buffer[offset++];
-      riot_clocks = ( loc_buffer[offset++] << 8 );
-      riot_clocks |= loc_buffer[offset++];
-
-  }
-
-  return true;
+  return prosystem_LoadState(loc_buffer, size, true);
 }
 
 bool prosystem_Load_buffer(const byte *buffer)
 {
     uint size = cartridge_type == CARTRIDGE_TYPE_SUPERCART_RAM ? 32837 : 16453;
-    uint offset = 0;
-    uint index;
-
-    for(index = 0; index < 16; index++) {
-        if(buffer[offset + index] != PRO_SYSTEM_STATE_HEADER[index]) {
-            logger_LogError("File is not a valid ProSystem save state.", PRO_SYSTEM_SOURCE);
-            return false;
-        }
-    }
-    offset += 16;
-
-    byte version = buffer[offset++];
-    //uint date = 0;
-
-    offset += 4;
-
-    //prosystem_Reset(); // TODO doesn't seem necessary but needs investigation
-
-    char digest[33] = {0};
-    for(index = 0; index < 32; index++) {
-        digest[index] = buffer[offset + index];
-    }
-    offset += 32;
-    if(cartridge_digest != std::string(digest)) {
-        logger_LogError("Load state digest [" + std::string(digest) + "] does not match loaded cartridge digest [" + cartridge_digest + "].", PRO_SYSTEM_SOURCE);
-        return false;
-    }
-
-    sally_a = buffer[offset++];
-    sally_x = buffer[offset++];
-    sally_y = buffer[offset++];
-    sally_p = buffer[offset++];
-    sally_s = buffer[offset++];
-    sally_pc.b.l = buffer[offset++];
-    sally_pc.b.h = buffer[offset++];
-
-    cartridge_StoreBank(buffer[offset++]);
-
-    for(index = 0; index < 16384; index++) {
-        memory_ram[index] = buffer[offset + index];
-    }
-    offset += 16384;
-
-    if(cartridge_type == CARTRIDGE_TYPE_SUPERCART_RAM) {
-        if(size != 32829 && size != 32837) {
-            logger_LogError("Save state file has an invalid size.", PRO_SYSTEM_SOURCE);
-            return false;
-        }
-        for(index = 0; index < 16384; index++) {
-            memory_ram[16384 + index] = buffer[offset + index];
-        }
-        offset += 16384;
-    }
-
-    // RIOT state
-    riot_dra = buffer[offset++];
-    riot_drb = buffer[offset++];
-    riot_timing = buffer[offset++];
-    riot_timer = ( buffer[offset++] << 8 );
-    riot_timer |= buffer[offset++];
-    riot_intervals = buffer[offset++];
-    riot_clocks = ( buffer[offset++] << 8 );
-    riot_clocks |= buffer[offset++];
-
-    return true;
+    return prosystem_LoadState(buffer, size, false);
 }
 
 // ----------------------------------------------------------------------------

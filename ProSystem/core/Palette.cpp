@@ -23,6 +23,7 @@
 // Palette.h
 // ----------------------------------------------------------------------------
 #include "Palette.h"
+#include <string.h>
 #define PALETTE_SOURCE "Palette.cpp"
 
 std::string palette_filename;
@@ -111,13 +112,16 @@ bool palette_Load(std::string filename) {
     return false;
   }  
   
-  if(fread(palette_data, 1, PALETTE_SIZE, file) != PALETTE_SIZE) {
+  // Read into a scratch buffer so a short file leaves the current colors alone.
+  byte data[PALETTE_SIZE];
+  if(fread(data, 1, PALETTE_SIZE, file) != PALETTE_SIZE) {
     fclose(file);
     logger_LogError("Failed to read the palette data.", PALETTE_SOURCE);
     return false;
   }
   
   fclose(file);
+  memcpy(palette_data, data, PALETTE_SIZE);
   palette_filename = filename;
   return true;
 }

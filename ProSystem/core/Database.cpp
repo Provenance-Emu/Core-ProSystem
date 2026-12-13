@@ -58,12 +58,23 @@ bool database_Load(std::string digest) {
       std::string line = buffer;
       if(line.compare(1, 32, digest.c_str( )) == 0) {
         std::string entry[11];
-        for(int index = 0; index < 11; index++) {
-          fgets(buffer, 256, file);
+        bool complete = true;
+        for(int index = 0; index < 11 && complete; index++) {
+          if(fgets(buffer, 256, file) == NULL) {
+            complete = false;
+            break;
+          }
           entry[index] = common_Remove(buffer, '\n');  
           entry[index] = common_Remove(entry[index], '\r');
         }
         
+        if(!complete) {
+          // A record cut short by the end of the file is ignored, so the
+          // cartridge keeps the settings from its header.
+          logger_LogError("The database record for this cartridge is incomplete.", DATABASE_SOURCE);
+          break;
+        }
+
         cartridge_title = database_GetValue(entry[0]);
         cartridge_type = common_ParseByte(database_GetValue(entry[1]));
         cartridge_pokey = common_ParseBool(database_GetValue(entry[2]));

@@ -196,29 +196,33 @@ static void maria_StoreLineRAM( ) {
     maria_lineRAM[index] = 0;
   }
   
-  byte mode = memory_ram[maria_dp.w + 1];
-  while(mode & 0x5f) {
+  byte mode = memory_ram[(word)(maria_dp.w + 1)];
+  // Real hardware stops DMA when the line's time runs out. A header costs at
+  // least 8 Maria cycles, so 512 headers is far past that budget; the cap only
+  // stops a display list with no end from hanging the frame.
+  int headers = 0;
+  while((mode & 0x5f) && headers++ < 512) {
     byte width;
     byte indirect = 0;
  
     maria_pp.b.l = memory_ram[maria_dp.w];
-    maria_pp.b.h = memory_ram[maria_dp.w + 2];
+    maria_pp.b.h = memory_ram[(word)(maria_dp.w + 2)];
     
     if(mode & 31) { 
       maria_cycles += 8; // Maria cycles (Header 4 byte)
-      maria_palette = (memory_ram[maria_dp.w + 1] & 224) >> 3;
-      maria_horizontal = memory_ram[maria_dp.w + 3];
-      width = memory_ram[maria_dp.w + 1] & 31;
+      maria_palette = (memory_ram[(word)(maria_dp.w + 1)] & 224) >> 3;
+      maria_horizontal = memory_ram[(word)(maria_dp.w + 3)];
+      width = memory_ram[(word)(maria_dp.w + 1)] & 31;
       width = ((~width) & 31) + 1;
       maria_dp.w += 4;
     }
     else { 
       maria_cycles += 12; // Maria cycles (Header 5 byte)
-      maria_palette = (memory_ram[maria_dp.w + 3] & 224) >> 3;
-      maria_horizontal = memory_ram[maria_dp.w + 4];
-      indirect = memory_ram[maria_dp.w + 1] & 32;
-      maria_wmode = memory_ram[maria_dp.w + 1] & 128;
-      width = memory_ram[maria_dp.w + 3] & 31;
+      maria_palette = (memory_ram[(word)(maria_dp.w + 3)] & 224) >> 3;
+      maria_horizontal = memory_ram[(word)(maria_dp.w + 4)];
+      indirect = memory_ram[(word)(maria_dp.w + 1)] & 32;
+      maria_wmode = memory_ram[(word)(maria_dp.w + 1)] & 128;
+      width = memory_ram[(word)(maria_dp.w + 3)] & 31;
       width = (width == 0)? 32: ((~width) & 31) + 1;
       maria_dp.w += 5;
     }
@@ -246,7 +250,7 @@ static void maria_StoreLineRAM( ) {
         }
       }
     }
-    mode = memory_ram[maria_dp.w + 1];
+    mode = memory_ram[(word)(maria_dp.w + 1)];
   }
 }
 
@@ -299,8 +303,8 @@ uint maria_RenderScanline( ) {
       maria_h08 = memory_ram[maria_dpp.w] & 32;
       maria_h16 = memory_ram[maria_dpp.w] & 64;
       maria_offset = memory_ram[maria_dpp.w] & 15;
-      maria_dp.b.l = memory_ram[maria_dpp.w + 2];
-      maria_dp.b.h = memory_ram[maria_dpp.w + 1];
+      maria_dp.b.l = memory_ram[(word)(maria_dpp.w + 2)];
+      maria_dp.b.h = memory_ram[(word)(maria_dpp.w + 1)];
       if(memory_ram[maria_dpp.w] & 128) {
         maria_cycles += 20; // Maria cycles (NMI)  /*29, 16, 20*/
         sally_ExecuteNMI( );
@@ -310,8 +314,8 @@ uint maria_RenderScanline( ) {
       maria_WriteLineRAM(maria_surface + ((maria_scanline - maria_displayArea.top) * maria_displayArea.GetLength( )));
     }
     if(maria_scanline != maria_displayArea.bottom) {
-      maria_dp.b.l = memory_ram[maria_dpp.w + 2];
-      maria_dp.b.h = memory_ram[maria_dpp.w + 1];
+      maria_dp.b.l = memory_ram[(word)(maria_dpp.w + 2)];
+      maria_dp.b.h = memory_ram[(word)(maria_dpp.w + 1)];
       maria_StoreLineRAM( );
       maria_offset--;
       if(maria_offset < 0) {

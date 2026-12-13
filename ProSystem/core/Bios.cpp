@@ -43,8 +43,14 @@ bool bios_Load(std::string filename) {
   bios_Release( );
   logger_LogInfo("Opening bios file " + filename + ".", BIOS_SOURCE);
 
-  bios_size = archive_GetUncompressedFileSize(filename);
-  if(bios_size == 0) {
+  // A 7800 BIOS is 4 KB (NTSC) or 16 KB (PAL) and maps below $FFFF.
+  const uint BIOS_MAX_SIZE = 32768;
+  uint size = archive_GetUncompressedFileSize(filename);
+  if(size > BIOS_MAX_SIZE) {
+    logger_LogError("The bios in " + filename + " is too large.", BIOS_SOURCE);
+    return false;
+  }
+  if(size == 0) {
     FILE* file = fopen(filename.c_str( ), "rb");
     if(file == NULL) {
 #ifndef WII
@@ -59,15 +65,16 @@ bool bios_Load(std::string filename) {
       return false;
     }
   
-    bios_size = ftell(file);
-    if(fseek(file, 0L, SEEK_SET)) {
+    long length = ftell(file);
+    if(length <= 0 || length > (long)BIOS_MAX_SIZE || fseek(file, 0L, SEEK_SET)) {
       fclose(file);
-      logger_LogError("Failed to find the size of the bios file.", BIOS_SOURCE);
+      logger_LogError("The bios file is empty, too large or unreadable.", BIOS_SOURCE);
       return false;
     }
   
+    bios_size = (word)length;
     bios_data = new byte[bios_size];
-    if(fread(bios_data, 1, bios_size, file) != bios_size && ferror(file)) {
+    if(fread(bios_data, 1, bios_size, file) != bios_size) {
       fclose(file);
       logger_LogError("Failed to read the bios data.", BIOS_SOURCE);
       bios_Release( );
@@ -77,8 +84,13 @@ bool bios_Load(std::string filename) {
     fclose(file);
   }
   else {
+    bios_size = (word)size;
     bios_data = new byte[bios_size];
-    archive_Uncompress(filename, bios_data, bios_size);
+    if(!archive_Uncompress(filename, bios_data, bios_size)) {
+      logger_LogError("Failed to uncompress the bios data.", BIOS_SOURCE);
+      bios_Release( );
+      return false;
+    }
   }
 
   bios_filename = filename;
