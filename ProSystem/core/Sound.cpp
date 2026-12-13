@@ -88,7 +88,12 @@ uint sound_Store(byte *out_buffer)
     {
         return 0;
     }
-    uint length = sound_format.nSamplesPerSec / prosystem_frequency;
+    // Carry the fraction of a sample across frames so a second of frames
+    // gives exactly the configured rate (22050 Hz at 60 fps: 367 or 368).
+    static uint remainder = 0;
+    const uint total = sound_format.nSamplesPerSec + remainder;
+    uint length = total / prosystem_frequency;
+    remainder = total % prosystem_frequency;
     if(length > MAX_BUFFER_SIZE)
     {
         length = MAX_BUFFER_SIZE;

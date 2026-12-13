@@ -140,10 +140,14 @@ int main() {
     bad[riot + 6] = bad[riot + 7] = 0;  // clocks
     expect_rejected(bad, 16, "a state with a stopped RIOT clock was accepted");
 
-    // Other sample rates give a frame's worth of samples at that rate.
+    // Other sample rates give a second's worth of samples per second of frames.
     sound_SetSampleRate(22050);
-    run_frames(1);
-    if (sound_Store(sound) != 22050 / 60) fail(17, "22050 Hz audio has the wrong sample count");
+    uint samples = 0;
+    for (uint i = 0; i < prosystem_frequency; i++) {
+        run_frames(1);
+        samples += sound_Store(sound);
+    }
+    if (samples != 22050) fail(17, "22050 Hz audio has the wrong sample count");
     sound_SetSampleRate(48000);
 
     // A SuperCart header on a short image must not read past the image, on
