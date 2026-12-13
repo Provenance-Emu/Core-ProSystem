@@ -57,10 +57,10 @@ static uint sound_GetSampleLength(uint length, uint unit, uint unitMax)
 // ----------------------------------------------------------------------------
 static void sound_Resample(const byte *source, uint sourceLength, byte *target, int length)
 {
-    int measurement = sound_format.nSamplesPerSec;
+    long long measurement = sound_format.nSamplesPerSec;
     uint sourceIndex = 0;
     int targetIndex = 0;
-    int max = ((prosystem_frequency * prosystem_scanlines) << 1);
+    const long long max = ((long long)prosystem_frequency * prosystem_scanlines) << 1;
 
     while(targetIndex < length)
     {
@@ -122,7 +122,9 @@ uint sound_Store(byte *out_buffer)
 // ----------------------------------------------------------------------------
 void sound_SetSampleRate(uint rate)
 {
-    sound_format.nSamplesPerSec = rate;
+    // Keep the rate where a frame's samples fit the output buffer.
+    const uint SOUND_MIN_RATE = 8000, SOUND_MAX_RATE = 192000;
+    sound_format.nSamplesPerSec = rate < SOUND_MIN_RATE? SOUND_MIN_RATE: rate > SOUND_MAX_RATE? SOUND_MAX_RATE: rate;
 }
 
 // ----------------------------------------------------------------------------

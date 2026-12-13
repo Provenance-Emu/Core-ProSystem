@@ -402,6 +402,10 @@ static bool prosystem_LoadState(const byte* buffer, uint size, bool reset) {
   }
 
   const uint cpuOffset = offset;
+  if(!cartridge_IsBankValid(buffer[cpuOffset + 7])) {
+    logger_LogError("Save state names a ROM bank this cartridge doesn't have.", PRO_SYSTEM_SOURCE);
+    return false;
+  }
   const uint riotOffset = cpuOffset + 8 + ramSize;
   if(hasRiot) {
     bool timing = buffer[riotOffset + 2] != 0;
@@ -479,6 +483,11 @@ bool prosystem_Load(const std::string filename) {
       return false;
     }
 
+    if(length > 32837) {
+      fclose(file);
+      logger_LogError("Save state file has an invalid size.", PRO_SYSTEM_SOURCE);
+      return false;
+    }
     size = (uint)length;
     if( size != 16445 && 
         size != 32829 && 

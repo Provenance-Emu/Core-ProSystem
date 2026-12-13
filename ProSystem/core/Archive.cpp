@@ -109,8 +109,13 @@ bool archive_Uncompress(std::string filename, byte* data, uint size) {
     return false;
   }
 
-  unzCloseCurrentFile(file);
+  // Closing the entry is where minizip checks its CRC.
+  result = unzCloseCurrentFile(file);
   unzClose(file);
+  if(result != UNZ_OK) {
+    logger_LogInfo("The first file within the zip file " + filename + " failed its checksum.", ARCHIVE_SOURCE);
+    return false;
+  }
   return true;
 }
 

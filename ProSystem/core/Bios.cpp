@@ -40,7 +40,9 @@ bool bios_Load(std::string filename) {
     return false;
   }
   
-  bios_Release( );
+  // Read into scratch storage so a rejected file keeps the installed bios.
+  byte* data = NULL;
+  word dataSize = 0;
   logger_LogInfo("Opening bios file " + filename + ".", BIOS_SOURCE);
 
   // A 7800 BIOS is 4 KB (NTSC) or 16 KB (PAL) and maps below $FFFF.
@@ -72,27 +74,30 @@ bool bios_Load(std::string filename) {
       return false;
     }
   
-    bios_size = (word)length;
-    bios_data = new byte[bios_size];
-    if(fread(bios_data, 1, bios_size, file) != bios_size) {
+    dataSize = (word)length;
+    data = new byte[dataSize];
+    if(fread(data, 1, dataSize, file) != dataSize) {
       fclose(file);
       logger_LogError("Failed to read the bios data.", BIOS_SOURCE);
-      bios_Release( );
+      delete [ ] data;
       return false;
     }
   
     fclose(file);
   }
   else {
-    bios_size = (word)size;
-    bios_data = new byte[bios_size];
-    if(!archive_Uncompress(filename, bios_data, bios_size)) {
+    dataSize = (word)size;
+    data = new byte[dataSize];
+    if(!archive_Uncompress(filename, data, dataSize)) {
       logger_LogError("Failed to uncompress the bios data.", BIOS_SOURCE);
-      bios_Release( );
+      delete [ ] data;
       return false;
     }
   }
 
+  bios_Release( );
+  bios_data = data;
+  bios_size = dataSize;
   bios_filename = filename;
   return true; 
 }

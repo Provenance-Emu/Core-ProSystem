@@ -163,6 +163,12 @@ int main() {
     const byte idle[17] = {};
     for (int i = 0; i < 2; i++) prosystem_ExecuteFrame(idle);
 
+    // A state naming a bank past the image's end is refused.
+    std::vector<byte> banked(save_size);
+    if (!prosystem_Save_buffer(banked.data())) fail(10, "prosystem_Save_buffer failed");
+    banked[16 + 1 + 4 + 32 + 7] = 7;  // bank 7 starts at 112 KB, past the 20 KB image
+    expect_rejected(banked, 19, "a state with a missing ROM bank was accepted");
+
     puts("smoke: ok");
     return 0;
 }

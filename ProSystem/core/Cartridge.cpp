@@ -85,6 +85,25 @@ static uint cartridge_GetBankOffset(byte bank) {
 }
 
 // ----------------------------------------------------------------------------
+// IsBankValid
+// True when StoreBank would map this bank: a banked mapper needs the bank to
+// start inside the image, and an unbanked cartridge ignores the value.
+// ----------------------------------------------------------------------------
+bool cartridge_IsBankValid(byte bank) {
+  switch(cartridge_type) {
+    case CARTRIDGE_TYPE_SUPERCART:
+    case CARTRIDGE_TYPE_SUPERCART_RAM:
+    case CARTRIDGE_TYPE_SUPERCART_ROM:
+    case CARTRIDGE_TYPE_SUPERCART_LARGE:
+    case CARTRIDGE_TYPE_ABSOLUTE:
+    case CARTRIDGE_TYPE_ACTIVISION:
+      return cartridge_GetBankOffset(bank) < cartridge_size;
+    default:
+      return true;
+  }
+}
+
+// ----------------------------------------------------------------------------
 // WriteBank
 // ----------------------------------------------------------------------------
 static void cartridge_WriteBank(word address, byte bank) {

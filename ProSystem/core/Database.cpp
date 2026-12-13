@@ -58,10 +58,12 @@ bool database_Load(std::string digest) {
       std::string line = buffer;
       if(line.compare(1, 32, digest.c_str( )) == 0) {
         std::string entry[11];
+        // Lines 0-6 (title to flags) are required; 7-10 are optional and may
+        // be missing at the end of the file.
         bool complete = true;
-        for(int index = 0; index < 11 && complete; index++) {
+        for(int index = 0; index < 11; index++) {
           if(fgets(buffer, 256, file) == NULL) {
-            complete = false;
+            complete = index >= 7;
             break;
           }
           entry[index] = common_Remove(buffer, '\n');  
