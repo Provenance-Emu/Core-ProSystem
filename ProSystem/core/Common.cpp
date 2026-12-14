@@ -37,8 +37,8 @@ std::string common_Format(double value) {
 // Format
 // ----------------------------------------------------------------------------
 std::string common_Format(double value, std::string specification) {
-  char buffer[17] = {0};
-  sprintf(buffer, specification.c_str( ), value);
+  char buffer[64] = {0};
+  snprintf(buffer, sizeof(buffer), specification.c_str( ), value);
   return std::string(buffer);
 }
 
@@ -46,8 +46,8 @@ std::string common_Format(double value, std::string specification) {
 // Format
 // ----------------------------------------------------------------------------
 std::string common_Format(uint value) {
-  char buffer[11] = {0};
-  sprintf(buffer, "%d", value);
+  char buffer[64] = {0};
+  snprintf(buffer, sizeof(buffer), "%u", (uint)value);
   return std::string(buffer);
 }
 
@@ -55,8 +55,8 @@ std::string common_Format(uint value) {
 // Format
 // ----------------------------------------------------------------------------
 std::string common_Format(word value) {
-  char buffer[6] = {0};
-  sprintf(buffer, "%d", value);
+  char buffer[64] = {0};
+  snprintf(buffer, sizeof(buffer), "%u", (uint)value);
   return std::string(buffer);
 }
 
@@ -64,8 +64,8 @@ std::string common_Format(word value) {
 // Format
 // ----------------------------------------------------------------------------
 std::string common_Format(byte value) {
-  char buffer[4] = {0};
-  sprintf(buffer, "%d", value);
+  char buffer[64] = {0};
+  snprintf(buffer, sizeof(buffer), "%u", (uint)value);
   return std::string(buffer);
 }
 
@@ -80,8 +80,8 @@ std::string common_Format(bool value) {
 // Format
 // ----------------------------------------------------------------------------
 std::string common_Format(HRESULT result) {
-  char buffer[10] = {0};
-  sprintf(buffer, "%#8x", result);
+  char buffer[64] = {0};
+  snprintf(buffer, sizeof(buffer), "%#8x", result);
   return std::string(buffer);
 }
 # endif

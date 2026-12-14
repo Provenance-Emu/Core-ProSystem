@@ -106,7 +106,8 @@ static ulong prev_random_scanline_counter;
 static void rand_init(byte *rng, int size, int left, int right, int add)
 {
     int mask = (1 << size) - 1;
-    int i, x = 0;
+    int i;
+    uint x = 0; // unsigned: the shift may pass bit 31 before the mask
 
     for( i = 0; i < mask; i++ )
 	{

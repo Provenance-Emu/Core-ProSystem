@@ -40,11 +40,19 @@ bool bios_Load(std::string filename) {
     return false;
   }
   
-  bios_Release( );
+  // Read into scratch storage so a rejected file keeps the installed bios.
+  byte* data = NULL;
+  word dataSize = 0;
   logger_LogInfo("Opening bios file " + filename + ".", BIOS_SOURCE);
 
-  bios_size = archive_GetUncompressedFileSize(filename);
-  if(bios_size == 0) {
+  // A 7800 BIOS is 4 KB (NTSC) or 16 KB (PAL) and maps below $FFFF.
+  const uint BIOS_MAX_SIZE = 32768;
+  uint size = archive_GetUncompressedFileSize(filename);
+  if(size > BIOS_MAX_SIZE) {
+    logger_LogError("The bios in " + filename + " is too large.", BIOS_SOURCE);
+    return false;
+  }
+  if(size == 0) {
     FILE* file = fopen(filename.c_str( ), "rb");
     if(file == NULL) {
 #ifndef WII
@@ -59,28 +67,37 @@ bool bios_Load(std::string filename) {
       return false;
     }
   
-    bios_size = ftell(file);
-    if(fseek(file, 0L, SEEK_SET)) {
+    long length = ftell(file);
+    if(length <= 0 || length > (long)BIOS_MAX_SIZE || fseek(file, 0L, SEEK_SET)) {
       fclose(file);
-      logger_LogError("Failed to find the size of the bios file.", BIOS_SOURCE);
+      logger_LogError("The bios file is empty, too large or unreadable.", BIOS_SOURCE);
       return false;
     }
   
-    bios_data = new byte[bios_size];
-    if(fread(bios_data, 1, bios_size, file) != bios_size && ferror(file)) {
+    dataSize = (word)length;
+    data = new byte[dataSize];
+    if(fread(data, 1, dataSize, file) != dataSize) {
       fclose(file);
       logger_LogError("Failed to read the bios data.", BIOS_SOURCE);
-      bios_Release( );
+      delete [ ] data;
       return false;
     }
   
     fclose(file);
   }
   else {
-    bios_data = new byte[bios_size];
-    archive_Uncompress(filename, bios_data, bios_size);
+    dataSize = (word)size;
+    data = new byte[dataSize];
+    if(!archive_Uncompress(filename, data, dataSize)) {
+      logger_LogError("Failed to uncompress the bios data.", BIOS_SOURCE);
+      delete [ ] data;
+      return false;
+    }
   }
 
+  bios_Release( );
+  bios_data = data;
+  bios_size = dataSize;
   bios_filename = filename;
   return true; 
 }

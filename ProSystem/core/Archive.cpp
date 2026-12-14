@@ -45,7 +45,7 @@ uint archive_GetUncompressedFileSize(std::string filename) {
   int result = unzGoToFirstFile(file);
   if(result != UNZ_OK) {
     logger_LogInfo("Failed to find the first file within the zip file.", ARCHIVE_SOURCE);
-    logger_LogInfo("Result: " + result, ARCHIVE_SOURCE);
+    logger_LogInfo("Result: " + std::to_string(result), ARCHIVE_SOURCE);
     unzClose(file);
     return 0;
   }
@@ -55,7 +55,7 @@ uint archive_GetUncompressedFileSize(std::string filename) {
   result = unzGetCurrentFileInfo(file, &zipInfo, buffer, _MAX_PATH, NULL, 0, NULL, 0);
   if(result != UNZ_OK) {
     logger_LogInfo("Failed to retrieve the current zipped file info.", ARCHIVE_SOURCE);
-    logger_LogInfo("Result: " + result, ARCHIVE_SOURCE);
+    logger_LogInfo("Result: " + std::to_string(result), ARCHIVE_SOURCE);
     unzClose(file);
     return 0;
   }
@@ -87,7 +87,7 @@ bool archive_Uncompress(std::string filename, byte* data, uint size) {
   int result = unzGoToFirstFile(file);
   if(result != UNZ_OK) {
     logger_LogInfo("Failed to find the first file within the zip file " + filename + ".", ARCHIVE_SOURCE);
-    logger_LogInfo("Result: " + result, ARCHIVE_SOURCE);
+    logger_LogInfo("Result: " + std::to_string(result), ARCHIVE_SOURCE);
     unzClose(file);
     return false;
   }
@@ -95,7 +95,7 @@ bool archive_Uncompress(std::string filename, byte* data, uint size) {
   result = unzOpenCurrentFile(file);
   if(result != UNZ_OK) {
     logger_LogInfo("Failed to open the first file within the zip file " + filename + ".", ARCHIVE_SOURCE);
-    logger_LogInfo("Result: " + result, ARCHIVE_SOURCE);
+    logger_LogInfo("Result: " + std::to_string(result), ARCHIVE_SOURCE);
     unzClose(file);
     return false;  
   }
@@ -103,14 +103,19 @@ bool archive_Uncompress(std::string filename, byte* data, uint size) {
   result = unzReadCurrentFile(file, data, size);
   if(result != size) {
     logger_LogInfo("Failed to read first file data within the zip file " + filename + ".", ARCHIVE_SOURCE);
-    logger_LogInfo("Result: " + result, ARCHIVE_SOURCE);
+    logger_LogInfo("Result: " + std::to_string(result), ARCHIVE_SOURCE);
     unzCloseCurrentFile(file);
     unzClose(file);
     return false;
   }
 
-  unzCloseCurrentFile(file);
+  // Closing the entry is where minizip checks its CRC.
+  result = unzCloseCurrentFile(file);
   unzClose(file);
+  if(result != UNZ_OK) {
+    logger_LogInfo("The first file within the zip file " + filename + " failed its checksum.", ARCHIVE_SOURCE);
+    return false;
+  }
   return true;
 }
 
@@ -143,7 +148,7 @@ bool archive_Compress(std::string zipFilename, std::string filename, const byte*
   int result = zipOpenNewFileInZip(file, filename.c_str( ), &fileInfo, NULL, 0, NULL, 0, NULL, Z_DEFLATED, Z_BEST_COMPRESSION);
   if(result != ZIP_OK) {
     logger_LogInfo("Failed to open a new file within the zip file " + filename + ".", ARCHIVE_SOURCE);
-    logger_LogInfo("Result: " + result, ARCHIVE_SOURCE);
+    logger_LogInfo("Result: " + std::to_string(result), ARCHIVE_SOURCE);
     zipClose(file, "Failed to compress.");
     return false;  
   }

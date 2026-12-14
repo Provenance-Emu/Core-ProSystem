@@ -68,16 +68,27 @@ static std::vector<byte> run_frames(int count) {
     return output;
 }
 
-int main() {
+static bool load_cartridge(const std::vector<byte> &rom) {
     char path[] = "/tmp/prosystem-smoke-XXXXXX";
     const int fd = mkstemp(path);
     if (fd < 0) fail(1, "mkstemp failed");
-    const std::vector<byte> rom = cartridge();
     if (write(fd, rom.data(), rom.size()) != (ssize_t)rom.size() || close(fd)) fail(2, "writing the cartridge failed");
-
     const bool loaded = cartridge_Load(path);
     unlink(path);
-    if (!loaded) fail(3, "cartridge_Load failed");
+    return loaded;
+}
+
+// A state the engine must refuse, and refuse without touching the machine.
+static void expect_rejected(std::vector<byte> state, int code, const char *message) {
+    std::vector<byte> now(save_size), after(save_size);
+    if (!prosystem_Save_buffer(now.data())) fail(10, "prosystem_Save_buffer failed");
+    if (prosystem_Load_buffer(state.data())) fail(code, message);
+    if (!prosystem_Save_buffer(after.data())) fail(10, "prosystem_Save_buffer failed");
+    if (after != now) fail(code, "a rejected state changed the machine");
+}
+
+int main() {
+    if (!load_cartridge(cartridge())) fail(3, "cartridge_Load failed");
     sound_SetSampleRate(48000);
     prosystem_Reset();
     if (!prosystem_active) fail(4, "prosystem_Reset left the system inactive");
@@ -117,6 +128,46 @@ int main() {
     if (!prosystem_Save_buffer(restored.data())) fail(10, "prosystem_Save_buffer failed");
     if (restored != before) fail(14, "a loaded state did not restore the machine");
     if (run_frames(5) != played) fail(13, "a loaded state drew different frames");
+
+    // States from another version, or with a RIOT timer the engine can't run,
+    // are refused before anything is changed.
+    std::vector<byte> bad = before;
+    bad[16] = 2;  // version
+    expect_rejected(bad, 15, "a state with an unknown version was accepted");
+    bad = before;
+    const size_t riot = save_size - 8;
+    bad[riot + 2] = 1;               // timing
+    bad[riot + 6] = bad[riot + 7] = 0;  // clocks
+    expect_rejected(bad, 16, "a state with a stopped RIOT clock was accepted");
+
+    // Other sample rates give a second's worth of samples per second of frames.
+    sound_SetSampleRate(22050);
+    uint samples = 0;
+    for (uint i = 0; i < prosystem_frequency; i++) {
+        run_frames(1);
+        samples += sound_Store(sound);
+    }
+    if (samples != 22050) fail(17, "22050 Hz audio has the wrong sample count");
+    sound_SetSampleRate(48000);
+
+    // A SuperCart header on a short image must not read past the image, on
+    // reset or on a bank switch. Under AddressSanitizer this fails loudly.
+    std::vector<byte> shortcart(128 + 20000, 0xEA);
+    const char *magic = "ATARI7800";
+    std::copy(magic, magic + 9, shortcart.begin() + 1);
+    shortcart[53] = 0;
+    shortcart[54] = 2;  // SuperCart
+    if (!load_cartridge(shortcart)) fail(18, "a short SuperCart image did not load");
+    prosystem_Reset();
+    for (byte bank = 0; bank < 9; bank++) cartridge_StoreBank(bank);
+    const byte idle[17] = {};
+    for (int i = 0; i < 2; i++) prosystem_ExecuteFrame(idle);
+
+    // A state naming a bank past the image's end is refused.
+    std::vector<byte> banked(save_size);
+    if (!prosystem_Save_buffer(banked.data())) fail(10, "prosystem_Save_buffer failed");
+    banked[16 + 1 + 4 + 32 + 7] = 7;  // bank 7 starts at 112 KB, past the 20 KB image
+    expect_rejected(banked, 19, "a state with a missing ROM bank was accepted");
 
     puts("smoke: ok");
     return 0;

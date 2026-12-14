@@ -53,6 +53,7 @@ typedef unsigned int uint;
 extern bool cartridge_Load(std::string filename);
 extern void cartridge_Store( );
 extern void cartridge_StoreBank(byte bank);
+extern bool cartridge_IsBankValid(byte bank);
 extern void cartridge_Write(word address, byte data);
 extern bool cartridge_IsLoaded( );
 extern void cartridge_Release( );

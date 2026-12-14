@@ -85,6 +85,25 @@ static uint cartridge_GetBankOffset(byte bank) {
 }
 
 // ----------------------------------------------------------------------------
+// IsBankValid
+// True when StoreBank would map this bank: a banked mapper needs the bank to
+// start inside the image, and an unbanked cartridge ignores the value.
+// ----------------------------------------------------------------------------
+bool cartridge_IsBankValid(byte bank) {
+  switch(cartridge_type) {
+    case CARTRIDGE_TYPE_SUPERCART:
+    case CARTRIDGE_TYPE_SUPERCART_RAM:
+    case CARTRIDGE_TYPE_SUPERCART_ROM:
+    case CARTRIDGE_TYPE_SUPERCART_LARGE:
+    case CARTRIDGE_TYPE_ABSOLUTE:
+    case CARTRIDGE_TYPE_ACTIVISION:
+      return cartridge_GetBankOffset(bank) < cartridge_size;
+    default:
+      return true;
+  }
+}
+
+// ----------------------------------------------------------------------------
 // WriteBank
 // ----------------------------------------------------------------------------
 static void cartridge_WriteBank(word address, byte bank) {
@@ -178,8 +197,15 @@ if (cartridge_CC2(header)) {
     cartridge_size = size;
   }
   
-  cartridge_buffer = new byte[cartridge_size];
-  for(int index = 0; index < cartridge_size; index++) {
+  // Every mapper reads whole 16 KB banks, and the Absolute and Activision
+  // mappers read fixed offsets up to 128 KB, whatever the image holds. Pad the
+  // buffer with zeros so a short or truncated image can't be read past its end.
+  uint capacity = (cartridge_size + 16383u) & ~16383u;
+  if(capacity < cartridge_size || capacity < 131072u) {
+    capacity = capacity < cartridge_size? cartridge_size: 131072u;
+  }
+  cartridge_buffer = new byte[capacity]( );
+  for(uint index = 0; index < cartridge_size; index++) {
     cartridge_buffer[index] = data[index + offset];
   }
   
@@ -216,7 +242,13 @@ bool cartridge_Load(std::string filename) {
       logger_LogError("Failed to find the end of the cartridge file.", CARTRIDGE_SOURCE);
       return false;
     }
-    size = ftell(file);
+    long length = ftell(file);
+    if(length <= 0 || length > 16L * 1024 * 1024) {
+      fclose(file);
+      logger_LogError("The cartridge file is empty or too large.", CARTRIDGE_SOURCE);
+      return false;
+    }
+    size = (uint)length;
     if(fseek(file, 0L, SEEK_SET)) {
       fclose(file);
       logger_LogError("Failed to find the size of the cartridge file.", CARTRIDGE_SOURCE);
@@ -224,7 +256,7 @@ bool cartridge_Load(std::string filename) {
     }
   
     data = new byte[size];
-    if(fread(data, 1, size, file) != size && ferror(file)) {
+    if(fread(data, 1, size, file) != size) {
       fclose(file);
       logger_LogError("Failed to read the cartridge data.", CARTRIDGE_SOURCE);
       cartridge_Release( );

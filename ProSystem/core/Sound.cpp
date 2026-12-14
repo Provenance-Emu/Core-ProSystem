@@ -55,18 +55,19 @@ static uint sound_GetSampleLength(uint length, uint unit, uint unitMax)
 // ----------------------------------------------------------------------------
 // Resample
 // ----------------------------------------------------------------------------
-static void sound_Resample(const byte *source, byte *target, int length)
+static void sound_Resample(const byte *source, uint sourceLength, byte *target, int length)
 {
-    int measurement = sound_format.nSamplesPerSec;
-    int sourceIndex = 0;
+    long long measurement = sound_format.nSamplesPerSec;
+    uint sourceIndex = 0;
     int targetIndex = 0;
-    int max = ((prosystem_frequency * prosystem_scanlines) << 1);
+    const long long max = ((long long)prosystem_frequency * prosystem_scanlines) << 1;
 
     while(targetIndex < length)
     {
         if(measurement >= max)
         {
-            target[targetIndex++] = source[sourceIndex];
+            // Rounding can ask for one sample past the frame; repeat the last.
+            target[targetIndex++] = source[sourceIndex < sourceLength? sourceIndex: sourceLength - 1];
             measurement -= max;
         }
         else
@@ -83,20 +84,39 @@ static void sound_Resample(const byte *source, byte *target, int length)
 uint sound_Store(byte *out_buffer)
 {
     memset(out_buffer, 0, MAX_BUFFER_SIZE);
-    uint length = 48000 / prosystem_frequency; // sound_GetSampleLength(sound_format.nSamplesPerSec, prosystem_frame, prosystem_frequency);
-    sound_Resample(tia_buffer, out_buffer, length);
+    if(prosystem_frequency == 0 || sound_format.nSamplesPerSec == 0)
+    {
+        return 0;
+    }
+    // Carry the fraction of a sample across frames so a second of frames
+    // gives exactly the configured rate (22050 Hz at 60 fps: 367 or 368).
+    static uint remainder = 0;
+    const uint total = sound_format.nSamplesPerSec + remainder;
+    uint length = total / prosystem_frequency;
+    remainder = total % prosystem_frequency;
+    if(length > MAX_BUFFER_SIZE)
+    {
+        length = MAX_BUFFER_SIZE;
+    }
+    // The chips write two samples per scanline; read only this frame's.
+    uint frameSamples = prosystem_scanlines * 2;
+    if(frameSamples == 0 || frameSamples > TIA_BUFFER_SIZE)
+    {
+        frameSamples = TIA_BUFFER_SIZE;
+    }
+    sound_Resample(tia_buffer, frameSamples, out_buffer, length);
 
     // Ballblazer, Commando, various homebrew and hacks
     if(cartridge_pokey)
     {
         byte pokeySample[MAX_BUFFER_SIZE];
         memset(pokeySample, 0, MAX_BUFFER_SIZE);
-        sound_Resample(pokey_buffer, pokeySample, length);
+        sound_Resample(pokey_buffer, frameSamples, pokeySample, length);
 
         for(uint index = 0; index < length; index++)
         {
-            out_buffer[index] += pokeySample[index];
-            out_buffer[index] = out_buffer[index] / 2;
+            // Average in a wider type: TIA and POKEY together can pass 255.
+            out_buffer[index] = (byte)(((uint)out_buffer[index] + pokeySample[index]) / 2);
         }
     }
 
@@ -108,7 +128,9 @@ uint sound_Store(byte *out_buffer)
 // ----------------------------------------------------------------------------
 void sound_SetSampleRate(uint rate)
 {
-    sound_format.nSamplesPerSec = rate;
+    // Keep the rate where a frame's samples fit the output buffer.
+    const uint SOUND_MIN_RATE = 8000, SOUND_MAX_RATE = 192000;
+    sound_format.nSamplesPerSec = rate < SOUND_MIN_RATE? SOUND_MIN_RATE: rate > SOUND_MAX_RATE? SOUND_MAX_RATE: rate;
 }
 
 // ----------------------------------------------------------------------------
