@@ -42,8 +42,8 @@ headers must link them itself.
 
 ## Build and release
 
-The build and release tooling is shared with
-[Core-Stella](https://github.com/Provenance-Emu/Core-Stella), at the commit
+The build and release tooling is shared by every `Core-*` repository and lives
+in [Provenance-Emu/.github](https://github.com/Provenance-Emu/.github/tree/main/scripts/core), at the commit
 pinned in `.github/workflows/package.yml`.
 
 1. Change the engine and `engine.json` together.
