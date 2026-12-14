@@ -98,14 +98,20 @@ uint sound_Store(byte *out_buffer)
     {
         length = MAX_BUFFER_SIZE;
     }
-    sound_Resample(tia_buffer, TIA_BUFFER_SIZE, out_buffer, length);
+    // The chips write two samples per scanline; read only this frame's.
+    uint frameSamples = prosystem_scanlines * 2;
+    if(frameSamples == 0 || frameSamples > TIA_BUFFER_SIZE)
+    {
+        frameSamples = TIA_BUFFER_SIZE;
+    }
+    sound_Resample(tia_buffer, frameSamples, out_buffer, length);
 
     // Ballblazer, Commando, various homebrew and hacks
     if(cartridge_pokey)
     {
         byte pokeySample[MAX_BUFFER_SIZE];
         memset(pokeySample, 0, MAX_BUFFER_SIZE);
-        sound_Resample(pokey_buffer, POKEY_BUFFER_SIZE, pokeySample, length);
+        sound_Resample(pokey_buffer, frameSamples, pokeySample, length);
 
         for(uint index = 0; index < length; index++)
         {
