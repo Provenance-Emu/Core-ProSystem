@@ -11,8 +11,8 @@ let package = Package(
     targets: [
         .binaryTarget(
             name: "libprosystem",
-            url: "https://github.com/Provenance-Emu/Core-ProSystem/releases/download/v0.1.0/libprosystem.xcframework.zip",
-            checksum: "50d10b29192c4672a05a901dbc128aa4712be63c99f1c939446fb9f46c6f1045"
+            url: "https://github.com/Provenance-Emu/Core-ProSystem/releases/download/v0.1.1/libprosystem.xcframework.zip",
+            checksum: "dfd6ab71fbec8d36ba7614343e840f1cd288864fe22cd5b4422b5452959cb869"
         )
     ]
 )
